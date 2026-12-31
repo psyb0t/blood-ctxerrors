@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Update the documentation build's WebSocket dependencies to address denial-of-service advisories.
+
 ## [0.1.0] - 2026-12-31
 
 - Wrap typed Blood failures with an operation and optional source location.

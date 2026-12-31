@@ -2,6 +2,7 @@
 
 DEV_IMAGE := blood-ctxerrors-dev
 DOCS_IMAGE := blood-ctxerrors-docs
+DOCS_TOOLS_IMAGE := blood-ctxerrors-docs-tools
 UID := $(shell id -u)
 GID := $(shell id -g)
 DEV_RUN := docker run --rm --init --network none --user $(UID):$(GID) \
@@ -11,7 +12,7 @@ DEV_RUN := docker run --rm --init --network none --user $(UID):$(GID) \
 DEV_BLOOD := $(DEV_RUN) bash -ec 'cp -R "$$BLOOD_PKG_CACHE" /tmp/blood-pkgs; \
 	export BLOOD_PKG_CACHE=/tmp/blood-pkgs; exec blood --frozen "$$@"' blood
 
-.PHONY: help dev-image check lint test build example sec docs-image docs-build docs-audit version check-release-tag
+.PHONY: help dev-image check lint test build example sec docs-tools docs-lock docs-image docs-build docs-audit version check-release-tag
 
 help: ## List supported operations
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-zA-Z0-9_.-]+:.*## / {printf "%-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -39,6 +40,14 @@ example: build ## Run the database adapter example
 
 sec: dev-image ## Scan source for secrets and write sec.sarif
 	$(DEV_RUN) python3 scripts/security.py
+
+docs-tools: ## Build the pinned documentation toolchain
+	docker build --target docs-tools -f Dockerfile.dev -t $(DOCS_TOOLS_IMAGE) .
+
+docs-lock: docs-tools ## Refresh the documentation dependency lockfile
+	docker run --rm --init --user $(UID):$(GID) -e HOME=/tmp -e COREPACK_HOME=/tmp/corepack \
+		--cap-drop ALL --security-opt no-new-privileges -v "$(CURDIR)/website:/site" \
+		-w /site $(DOCS_TOOLS_IMAGE) pnpm install --lockfile-only --ignore-scripts
 
 docs-image: ## Install frozen documentation dependencies
 	docker build --target docs -f Dockerfile.dev -t $(DOCS_IMAGE) .

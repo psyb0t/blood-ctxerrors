@@ -38,13 +38,15 @@ RUN blood pkg fetch && chmod -R a+rX "$BLOOD_PKG_CACHE"
 WORKDIR /work
 USER 1000:1000
 
-FROM node AS docs
+FROM node AS docs-tools
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 \
  && rm -rf /var/lib/apt/lists/* \
  && corepack enable
 ENV COREPACK_HOME=/opt/corepack COREPACK_ENABLE_AUTO_PIN=0
 WORKDIR /opt/docs-deps
+
+FROM docs-tools AS docs
 COPY website/package.json website/pnpm-lock.yaml website/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
 WORKDIR /work
