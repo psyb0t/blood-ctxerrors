@@ -1,0 +1,108 @@
+namespace ctxerrors.tests
+
+@derive(Copy, Eq, Show)
+priv enum DriverError {
+    NoRows
+    Down
+}
+
+priv fn driver_query(id: u64) -> u64 fails { DriverError } {
+    if id == 0 { fail .NoRows }
+    if id == 1 { fail .Down }
+    id
+}
+
+priv fn driver_code(e: DriverError) -> Option<ctxerrors.commerr.Code> {
+    match e {
+        .NoRows => .Some(.NotFound),
+        .Down => .None,
+    }
+}
+
+priv fn load_user(id: u64) -> u64 fails { ctxerrors.Error } {
+    driver_query(id) catch {
+        e => fail ctxerrors.from_as(e, driver_code(e), "query user $id"),
+    }
+}
+
+priv fn handle(id: u64) -> u64 fails { ctxerrors.Error } {
+    load_user(id) catch {
+        e => fail ctxerrors.wrap(move e, "handle request"),
+    }
+}
+
+test "An error passed up two layers prints every layer's message" {
+    let .Err(err) = try handle(1) else {
+        assert false
+        return
+    }
+    assert "$err" == "handle request: query user 1: DriverError.Down"
+    assert err.message() == "handle request"
+    assert err.is(.NotFound) == false
+}
+
+test "A mapped driver error matches its code through outer layers and keeps the original text" {
+    let .Err(err) = try handle(0) else {
+        assert false
+        return
+    }
+    assert err.is(.NotFound)
+    assert err.code() == .None
+    assert "$err" == "handle request: query user 0: not found"
+    let inner = err.unwrap()
+    assert inner.len() == 1
+    assert inner[0].code() == .Some(.NotFound)
+    assert inner[0].original() == "DriverError.NoRows"
+}
+
+test "A successful call returns its value" {
+    let .Ok(v) = try handle(7) else {
+        assert false
+        return
+    }
+    assert v == 7
+}
+
+test "new and code create errors with no cause" {
+    let plain = ctxerrors.new("config missing")
+    assert "$plain" == "config missing"
+    assert plain.original() == ""
+    assert plain.unwrap().is_empty()
+    let coded = ctxerrors.code(.InvalidArgument, "id must be positive")
+    assert "$coded" == "id must be positive: invalid argument"
+    assert coded.is(.InvalidArgument)
+}
+
+test "from keeps a foreign error's text and leaves the error without a code" {
+    let err = ctxerrors.from(DriverError.Down, "connect")
+    assert "$err" == "connect: DriverError.Down"
+    assert err.original() == "DriverError.Down"
+    assert err.code() == .None
+}
+
+test "Join counts its errors, prints them in order, and matches any joined code" {
+    let errs: Vec<ctxerrors.Error> = [
+        ctxerrors.code(.Timeout, "sink a"),
+        ctxerrors.wrap(ctxerrors.new("disk full"), "sink b"),
+    ]
+    let .Some(err) = ctxerrors.join(move errs) else {
+        assert false
+        return
+    }
+    assert "$err" == "2 errors: sink a: timeout; sink b: disk full"
+    assert err.is(.Timeout)
+    assert err.is(.NotFound) == false
+    assert err.unwrap().len() == 2
+}
+
+test "Join of no errors is no error" {
+    assert ctxerrors.join([]).is_none()
+}
+
+test "A code deep in a long chain still matches" {
+    let err = ctxerrors.code(.NotFound, "read record")
+    for _ in 0..32 {
+        err = ctxerrors.wrap(move err, "layer")
+    }
+    assert err.is(.NotFound)
+}

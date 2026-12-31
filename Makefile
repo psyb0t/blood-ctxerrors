@@ -28,7 +28,7 @@ lint: dev-image ## Lint the Blood workspace
 	$(DEV_RUN) actionlint .github/workflows/*.yml
 
 test: dev-image ## Run the tests on both Blood engines
-	$(DEV_BLOOD) test ctxerrors/src/report_tests.blood --engine vm
+	$(DEV_BLOOD) test ctxerrors/src/error_tests.blood --engine vm
 	$(DEV_BLOOD) test --engine native
 
 build: dev-image ## Build the database adapter example

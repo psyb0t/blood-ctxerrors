@@ -45,9 +45,9 @@ def build() -> None:
         index = [
             "# blood-ctxerrors",
             "",
-            "> Wrap typed Blood errors, translate backend failures, and preserve their original causes.",
+            "> Wrap Blood errors with a message at every layer, map driver errors to common codes, and match them anywhere in the chain.",
             "",
-            "Start with the database adapter example or look up the error reporting API and common codes.",
+            "Start with the database example or look up the error API and common codes.",
             "",
             "## Documentation",
             "",

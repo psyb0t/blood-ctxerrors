@@ -1,0 +1,101 @@
+namespace ctxerrors
+
+/// An error that carries a message for every layer it passed through.
+///
+/// One concrete type, so any function can declare `fails { ctxerrors.Error }`
+/// and errors from different sources share one chain. Printing it gives
+/// `outer: inner: cause`, outermost layer first.
+pub struct Error {
+    priv text: str
+    priv tag: Option<ctxerrors.commerr.Code> = .None
+    priv source: str = ""
+    priv wrapped: Vec<Error> = []
+}
+
+/// A new error with a message and no cause.
+pub fn new(message: str) -> Error {
+    Error { text: message.clone() }
+}
+
+/// A new error that matches `code`, such as `ctxerrors.code(.NotFound, "user $id")`.
+pub fn code(code: ctxerrors.commerr.Code, message: str) -> Error {
+    Error { text: message.clone(), tag: .Some(code) }
+}
+
+/// Adds a layer of context to a ctxerrors error. Codes already on the chain still match.
+pub fn wrap(move err: Error, message: str) -> Error {
+    Error { text: message.clone(), wrapped: [move err] }
+}
+
+/// Wraps any other error. Its `Show` text becomes the cause.
+pub fn from<E: Show>(err: E, message: str) -> Error {
+    Error { text: message.clone(), source: "$err" }
+}
+
+/// Wraps any other error and tags the layer with a common code.
+///
+/// The printed error shows the code's message instead of the original text, so
+/// driver details stay out of logs. `original()` still returns that text.
+/// A `.None` code leaves the original text in place.
+pub fn from_as<E: Show>(err: E, code: Option<ctxerrors.commerr.Code>, message: str) -> Error {
+    Error { text: message.clone(), tag: code, source: "$err" }
+}
+
+/// Combines several errors into one. Returns `.None` when `errs` is empty.
+pub fn join(move errs: Vec<Error>) -> Option<Error> {
+    if errs.is_empty() {
+        return .None
+    }
+    let n: u64 = errs.len()
+    .Some(Error { text: "$n errors", wrapped: move errs })
+}
+
+/// This layer's message, without the causes below it.
+pub fn Error.message(err: Error) -> view str {
+    err.text
+}
+
+/// The common code set on this layer, if any. Use `is` to search the whole chain.
+pub fn Error.code(err: Error) -> Option<ctxerrors.commerr.Code> {
+    err.tag
+}
+
+/// Whether this error or any error it wraps or joins carries `code`.
+pub fn Error.is(err: Error, code: ctxerrors.commerr.Code) -> bool {
+    if err.tag == .Some(code) {
+        return true
+    }
+    for inner in err.wrapped {
+        if inner.is(code) {
+            return true
+        }
+    }
+    false
+}
+
+/// The text of the foreign error passed to `from` or `from_as`, or `""`.
+pub fn Error.original(err: Error) -> view str {
+    err.source
+}
+
+/// The errors this one wraps: one after `wrap`, several after `join`, none otherwise.
+pub fn Error.unwrap(err: Error) -> [Error] from { err } {
+    err.wrapped.view_of()
+}
+
+impl Show for Error {
+    fn show(x: Self, mut s: str) {
+        s.push(x.text)
+        if x.tag is .Some(c) {
+            s.push(": ")
+            s.push(c.message())
+        } else if !x.source.is_empty() {
+            s.push(": ")
+            s.push(x.source)
+        }
+        for i in 0..x.wrapped.len() {
+            s.push(if i == 0 { ": " } else { "; " })
+            x.wrapped[i].show(mut s)
+        }
+    }
+}

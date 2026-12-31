@@ -1,28 +1,26 @@
 namespace database_example
 
-test "A missing SQLite row and a missing remote record use the same common branch" {
+test "Each failure reaches the handler with its code and every layer's message" {
     provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
-        sql.exec_script("CREATE TABLE records(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
-        sql.exec_script("INSERT INTO records(id, name) VALUES(1, 'example')")?
-        assert respond(try read_sqlite(1)) == "example"
-        assert respond(try read_sqlite(2)) == "record not found"
-        assert respond(try from_duckdb_http(.RecordNotFound)) == "record not found"
+        assert respond(1) == "500 (build greeting: select user 1: Error.Usage)"
+        sql.exec_script("CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
+        sql.exec_script("INSERT INTO users(id, name) VALUES(1, 'ada')")?
+        assert respond(1) == "200 hello ada"
+        assert respond(2) == "404 (build greeting: select user 2: not found)"
+        assert respond(0) == "400 (user id 0: invalid argument)"
     }
 }
 
-test "A missing SQLite table, an unknown endpoint, and a timeout are distinct from a missing row" {
+test "A mapped driver error keeps the driver's text for diagnostics" {
     provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
-        let .Err(.Failed(report)) = try read_sqlite(1) else {
+        sql.exec_script("CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
+        let .Err(err) = try greeting(2) else {
             assert false
             return
         }
-        assert report.code().is_none()
-        let .Some(.Local(cause)) = report.cause() else {
-            assert false
-            return
-        }
-        assert cause == .Usage
+        assert err.is(.NotFound)
+        let inner = err.unwrap()
+        assert inner.len() == 1
+        assert inner[0].original() == "Error.NotFound"
     }
-    assert respond(try from_duckdb_http(.UnknownRoute)) == "operation failed"
-    assert respond(try from_duckdb_http(.DeadlineExceeded)) == "timeout"
 }

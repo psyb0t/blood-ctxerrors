@@ -1,6 +1,6 @@
 namespace ctxerrors.commerr
 
-/// Transport-independent classifications an application can match across adapters.
+/// Common error codes, the Blood form of the Go `commerr` sentinels. Match one with `err.is(code)`.
 @derive(Copy, Eq, Show)
 pub enum Code {
     EnvVarNotSet
@@ -65,8 +65,8 @@ pub enum Code {
     RateLimited
 }
 
-/// A public message that depends only on the common classification.
-pub fn message(code: Code) -> str {
+/// The code's message, the same text as the Go `commerr` sentinel.
+pub fn Code.message(code: Code) -> str {
     match code {
         .EnvVarNotSet => "env var is not set",
         .RequiredConfigValueNotSet => "required config value is not set",

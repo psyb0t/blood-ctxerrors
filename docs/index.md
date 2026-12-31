@@ -1,18 +1,18 @@
 ---
 title: blood-ctxerrors
-description: Wrap typed errors, map backend failures to shared codes, and preserve their original causes in Blood.
+description: Wrap Blood errors with context at every layer, map driver errors to common codes, and match them anywhere in the chain.
 slug: /
 ---
 
 # blood-ctxerrors
 
-Add operation context to Blood errors and preserve the original typed cause. Map failures from different backends to the same classification, such as `NotFound`, so callers can handle them consistently.
+A failure in Blood reaches `main` as a bare type name such as `blood failure: sql.Error`, with nothing saying what the program was doing. ctxerrors adds a message at every layer the error passes through, so the final error reads `build greeting: select user 2: not found`. Driver errors map to common codes such as `NotFound`, and callers match them anywhere in the chain with `err.is(.NotFound)`.
 
 | To | Read |
 | --- | --- |
-| Install the package or run the SQLite and HTTP example | [Get started](./getting-started.md) |
-| Translate, wrap or join errors | [Report API](./api.md) |
-| Look up a shared classification | [Common error codes](./codes.md) |
+| Install the package or run the SQLite example | [Get started](./getting-started.md) |
+| Create, wrap, map or join errors | [Error API](./api.md) |
+| Look up a common code | [Common error codes](./codes.md) |
 | Build, test or release the project | [Development](./development.md) |
 
 The package needs only Blood's standard library. The example uses Blood's SQLite packages.

@@ -1,77 +1,59 @@
 namespace database_example
 
-@derive(Copy, Eq, Hash)
-enum SqliteCode {
-    NoRows
-    Connection
-    Timeout
-    Other
-}
-
 @derive(sql.Row)
-struct Record {
+struct User {
     pub name: str
 }
 
-@derive(Copy, Eq, Hash, Show)
-enum RemoteCode {
-    RecordNotFound
-    UnknownRoute
-    DeadlineExceeded
-}
-
-@derive(Copy, Show)
-enum BackendError {
-    Local(sql.Error)
-    Remote(RemoteCode)
-}
-
-enum LookupError {
-    Failed(ctxerrors.Report<BackendError>)
-}
-
-fn read_sqlite(id: i64) -> str needs { sql.Db } fails { LookupError } {
-    let record = sql.query_one<Record>("SELECT name FROM records WHERE id = ?", [sql.int(id)]) catch {
-        cause => {
-            let code = match cause {
-                .NotFound => SqliteCode.NoRows,
-                .Connection => SqliteCode.Connection,
-                .Timeout => SqliteCode.Timeout,
-                _ => SqliteCode.Other,
-            }
-            let rules = Map.new<SqliteCode, ctxerrors.commerr.Code>()
-            rules.insert(.NoRows, .NotFound)
-            rules.insert(.Connection, .Unavailable)
-            rules.insert(.Timeout, .Timeout)
-            fail .Failed(ctxerrors.translate("read SQLite record", BackendError.Local(cause), code, rules))
-        },
+/// The adapter's error map: which driver errors mean a common code.
+fn sql_code(e: sql.Error) -> Option<ctxerrors.commerr.Code> {
+    match e {
+        .NotFound => .Some(.NotFound),
+        .UniqueViolation => .Some(.AlreadyExists),
+        .Connection | .Busy => .Some(.Unavailable),
+        .Timeout => .Some(.Timeout),
+        _ => .None,
     }
-    move record.name
 }
 
-fn from_duckdb_http(code: RemoteCode) -> str fails { LookupError } {
-    // The adapter derives this code from the response schema.
-    let rules = Map.new<RemoteCode, ctxerrors.commerr.Code>()
-    rules.insert(.RecordNotFound, .NotFound)
-    rules.insert(.DeadlineExceeded, .Timeout)
-    fail .Failed(ctxerrors.translate("read remote record", BackendError.Remote(code), code, rules))
+/// Repository layer: the only code that knows about `sql.Error`.
+fn find_user(id: i64) -> str needs { sql.Db } fails { ctxerrors.Error } {
+    let user = sql.query_one<User>("SELECT name FROM users WHERE id = ?", [sql.int(id)]) catch {
+        e => fail ctxerrors.from_as(e, sql_code(e), "select user $id"),
+    }
+    move user.name
 }
 
-fn respond(result: Result<str, LookupError>) -> str {
+/// Service layer: adds what it was doing and passes the error up.
+fn greeting(id: i64) -> str needs { sql.Db } fails { ctxerrors.Error } {
+    if id <= 0 {
+        fail ctxerrors.code(.InvalidArgument, "user id $id")
+    }
+    let name = find_user(id) catch {
+        e => fail ctxerrors.wrap(move e, "build greeting"),
+    }
+    "hello $name"
+}
+
+/// Handler: decides the response by code and logs the full chain.
+fn respond(id: i64) -> str needs { sql.Db } {
+    let result = try greeting(id)
     match result {
-        .Ok(name) => name.clone(),
-        .Err(.Failed(report)) if report.code() == .Some(.NotFound) => "record not found",
-        .Err(.Failed(report)) => report.public_message(),
+        .Ok(text) => "200 $text",
+        .Err(err) if err.is(.NotFound) => "404 ($err)",
+        .Err(err) if err.is(.InvalidArgument) => "400 ($err)",
+        .Err(err) => "500 ($err)",
     }
 }
 
 pub fn main() fails { std.sys.IoError, sql.Error } {
     provide { std.sys.Host, sql.sqlite.Memory } {
-        sql.exec_script("CREATE TABLE records(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
-        let local = respond(try read_sqlite(1))
-        let remote = respond(try from_duckdb_http(.RecordNotFound))
-        let wrong_route = respond(try from_duckdb_http(.UnknownRoute))
-        let timeout = respond(try from_duckdb_http(.DeadlineExceeded))
-        std.sys.Stdio.write_out("SQLite: $local\nDuckDB HTTP: $remote\nWrong route: $wrong_route\nTimeout: $timeout\n")?
+        let found = respond(1)
+        sql.exec_script("CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
+        sql.exec_script("INSERT INTO users(id, name) VALUES(1, 'ada')")?
+        let ok = respond(1)
+        let missing = respond(2)
+        let invalid = respond(0)
+        std.sys.Stdio.write_out("$found\n$ok\n$missing\n$invalid\n")?
     }
 }
