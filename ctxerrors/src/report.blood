@@ -1,0 +1,131 @@
+namespace ctxerrors
+
+/// Optional source location supplied by the code that adds an error frame.
+pub struct Site {
+    pub file: str
+    pub line: u64
+    pub function: str
+}
+
+/// An error frame with a typed cause or nested reports.
+pub struct Report<E> {
+    priv operation_name: str
+    priv location: Option<Site> = .None
+    priv classification: Option<ctxerrors.commerr.Code> = .None
+    priv original: Option<E> = .None
+    priv reports: Vec<Report<E>> = []
+}
+
+pub fn new<E>(operation: str, code: ctxerrors.commerr.Code) -> Report<E> {
+    Report<E> { operation_name: operation.clone(), classification: .Some(code) }
+}
+
+pub fn from_cause<E>(
+    operation: str,
+    move cause: E,
+    code: Option<ctxerrors.commerr.Code> = .None,
+) -> Report<E> {
+    Report<E> {
+        operation_name: operation.clone(),
+        classification: code,
+        original: .Some(move cause),
+    }
+}
+
+/// Translates a stable backend key with the caller's map and retains the original error.
+/// A key absent from the map produces a report with no common classification.
+pub fn translate<K: Eq + Hash, E>(
+    operation: str,
+    move cause: E,
+    key: K,
+    rules: Map<K, ctxerrors.commerr.Code>,
+) -> Report<E> {
+    from_cause(operation, move cause, rules.get_cloned(key))
+}
+
+/// Adds an outer operation without changing the wrapped error's classification.
+pub fn wrap<E>(operation: str, move report: Report<E>) -> Report<E> {
+    Report<E> { operation_name: operation.clone(), reports: [move report] }
+}
+
+/// Combines failures in input order. An empty list means no error.
+pub fn join<E>(operation: str, move reports: Vec<Report<E>>) -> Option<Report<E>> {
+    if reports.is_empty() {
+        return .None
+    }
+    .Some(Report<E> { operation_name: operation.clone(), reports: move reports })
+}
+
+pub fn Report.with_site<E>(move report: Report<E>, move site: Site) -> Report<E> {
+    report.location = .Some(move site)
+    move report
+}
+
+pub fn Report.operation<E>(report: Report<E>) -> view str {
+    report.operation_name
+}
+
+pub fn Report.site<E>(report: Report<E>) -> Option<view Site> from { report } {
+    if report.location is .Some(site) { return .Some(site) }
+    .None
+}
+
+/// The cause attached to this frame. Inspect children to reach deeper causes.
+pub fn Report.cause<E>(report: Report<E>) -> Option<view E> from { report } {
+    if report.original is .Some(cause) { return .Some(cause) }
+    .None
+}
+
+pub fn Report.children<E>(report: Report<E>) -> [Report<E>] from { report } {
+    report.reports.view_of()
+}
+
+/// Returns a classification when every branch agrees, including through wrappers.
+pub fn Report.code<E>(report: Report<E>) -> Option<ctxerrors.commerr.Code> {
+    if report.reports.is_empty() {
+        return report.classification
+    }
+    let code = report.reports[0].code()
+    for index in 1..report.reports.len() {
+        if report.reports[index].code() != code {
+            return .None
+        }
+    }
+    code
+}
+
+/// Safe to return to a caller. Omits all source and cause details.
+pub fn Report.public_message<E>(report: Report<E>) -> str {
+    if report.code() is .Some(code) {
+        return ctxerrors.commerr.message(code)
+    }
+    "operation failed"
+}
+
+/// Formats operations, source locations and original causes for internal diagnostics.
+pub fn Report.diagnostic<E: Show>(report: Report<E>) -> str {
+    let text = ""
+    append_diagnostic(report, mut text, 0)
+    text
+}
+
+priv fn append_diagnostic<E: Show>(report: Report<E>, mut text: str, depth: u64) {
+    for _ in 0..depth {
+        text.push("  ")
+    }
+    text.push(report.operation_name)
+    if report.classification is .Some(code) {
+        let message = ctxerrors.commerr.message(code)
+        text.push(": $message")
+    }
+    if report.location is .Some(site) {
+        text.push(" [${site.file}:${site.line} in ${site.function}]")
+    }
+    if report.original is .Some(cause) {
+        text.push(": $cause")
+    }
+    for child in report.reports {
+        text.push("\n")
+        append_diagnostic(child, mut text, depth + 1)
+    }
+}

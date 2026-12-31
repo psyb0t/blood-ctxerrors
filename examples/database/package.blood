@@ -1,0 +1,10 @@
+Package {
+    name: "database_example"
+    entry: "database_example.main"
+    caps: [Clock, Fs, Random, Stdio]
+    deps: [
+        Dep { name: "ctxerrors" },
+        Dep { name: "sql", source: .Blood, caps: [.Clock] },
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] },
+    ]
+}

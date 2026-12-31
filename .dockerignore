@@ -1,0 +1,9 @@
+**
+!Dockerfile.dev
+!workspace.blood
+!package.lock
+!ctxerrors/package.blood
+!examples/database/package.blood
+!website/package.json
+!website/pnpm-lock.yaml
+!website/pnpm-workspace.yaml

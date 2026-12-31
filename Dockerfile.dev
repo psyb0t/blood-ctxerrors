@@ -1,0 +1,51 @@
+FROM node:24.21.0-trixie-slim@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66 AS node
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS dev
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates clang curl git libc6-dev libstdc++6 python3 bash \
+ && rm -rf /var/lib/apt/lists/*
+
+ARG TARGETARCH
+RUN set -eu; \
+    test "$TARGETARCH" = amd64; \
+    archive=blood-0.0.28-linux-x86_64.tar.gz; \
+    cd /tmp; \
+    curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.28/$archive" -o "$archive"; \
+    printf '%s  %s\n' 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b "$archive" | sha256sum --check; \
+    mkdir -p /opt/blood; \
+    tar -xzf "$archive" -C /opt/blood --no-same-owner; \
+    rm "$archive"
+
+RUN set -eu; \
+    cd /tmp; \
+    curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o gitleaks.tar.gz; \
+    curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o actionlint.tar.gz; \
+    printf '%s  %s\n' \
+        551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb gitleaks.tar.gz \
+        8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 actionlint.tar.gz | sha256sum --check; \
+    tar -xzf gitleaks.tar.gz -C /usr/local/bin --no-same-owner gitleaks; \
+    tar -xzf actionlint.tar.gz -C /usr/local/bin --no-same-owner actionlint; \
+    rm gitleaks.tar.gz actionlint.tar.gz
+
+ENV PATH="/opt/blood:${PATH}"
+ENV BLOOD_PKG_CACHE=/opt/blood-pkgs
+WORKDIR /opt/blood-deps
+COPY workspace.blood package.lock ./
+COPY ctxerrors/package.blood ctxerrors/
+COPY examples/database/package.blood examples/database/
+RUN blood pkg fetch && chmod -R a+rX "$BLOOD_PKG_CACHE"
+WORKDIR /work
+USER 1000:1000
+
+FROM node AS docs
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 \
+ && rm -rf /var/lib/apt/lists/* \
+ && corepack enable
+ENV COREPACK_HOME=/opt/corepack COREPACK_ENABLE_AUTO_PIN=0
+WORKDIR /opt/docs-deps
+COPY website/package.json website/pnpm-lock.yaml website/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+WORKDIR /work
+USER node

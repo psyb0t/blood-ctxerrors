@@ -1,0 +1,28 @@
+namespace database_example
+
+test "A missing SQLite row and a missing remote record use the same common branch" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
+        sql.exec_script("CREATE TABLE records(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
+        sql.exec_script("INSERT INTO records(id, name) VALUES(1, 'example')")?
+        assert respond(try read_sqlite(1)) == "example"
+        assert respond(try read_sqlite(2)) == "record not found"
+        assert respond(try from_duckdb_http(.RecordNotFound)) == "record not found"
+    }
+}
+
+test "A missing SQLite table, an unknown endpoint, and a timeout are distinct from a missing row" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, sql.sqlite.Memory } {
+        let .Err(.Failed(report)) = try read_sqlite(1) else {
+            assert false
+            return
+        }
+        assert report.code().is_none()
+        let .Some(.Local(cause)) = report.cause() else {
+            assert false
+            return
+        }
+        assert cause == .Usage
+    }
+    assert respond(try from_duckdb_http(.UnknownRoute)) == "operation failed"
+    assert respond(try from_duckdb_http(.DeadlineExceeded)) == "timeout"
+}

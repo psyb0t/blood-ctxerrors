@@ -1,0 +1,132 @@
+namespace ctxerrors.commerr
+
+/// Transport-independent classifications an application can match across adapters.
+@derive(Copy, Eq, Show)
+pub enum Code {
+    EnvVarNotSet
+    RequiredConfigValueNotSet
+    EmptyMigrationsPath
+    FileInvalid
+    FileNotFound
+    PathIsRequired
+    CouldNotDownloadFiles
+    InvalidArgument
+    InvalidValue
+    TargetNotPointer
+    CouldNotDecode
+    ValidationFailed
+    OutOfRange
+    NilOutput
+    NilField
+    RequiredFieldNotSet
+    RequiredLLMResponseFieldNotSet
+    AlreadyExists
+    JobFailed
+    UnexpectedNumberOfResults
+    NotFound
+    FetchFailed
+    ParseFailed
+    ReadFailed
+    WriteFailed
+    OpenFailed
+    CloseFailed
+    ExecFailed
+    PublishFailed
+    SubscribeFailed
+    DownloadFailed
+    UploadFailed
+    UpsertFailed
+    DeleteFailed
+    ConnectFailed
+    BrowseFailed
+    SeedFailed
+    MigrationFailed
+    UnmarshalFailed
+    MarshalFailed
+    NotImplemented
+    Unsupported
+    Unavailable
+    Failed
+    Timeout
+    Terminated
+    Killed
+    Closing
+    Closed
+    ShuttingDown
+    Cancelled
+    NotReady
+    InvalidState
+    Expired
+    LockHeld
+    Conflict
+    Exhausted
+    NotAuthenticated
+    PermissionDenied
+    RateLimited
+}
+
+/// A public message that depends only on the common classification.
+pub fn message(code: Code) -> str {
+    match code {
+        .EnvVarNotSet => "env var is not set",
+        .RequiredConfigValueNotSet => "required config value is not set",
+        .EmptyMigrationsPath => "migrations path is empty",
+        .FileInvalid => "invalid file",
+        .FileNotFound => "file not found",
+        .PathIsRequired => "path is required",
+        .CouldNotDownloadFiles => "could not download files",
+        .InvalidArgument => "invalid argument",
+        .InvalidValue => "invalid value",
+        .TargetNotPointer => "target is not a pointer",
+        .CouldNotDecode => "could not decode",
+        .ValidationFailed => "validation failed",
+        .OutOfRange => "out of range",
+        .NilOutput => "output is nil",
+        .NilField => "field is nil",
+        .RequiredFieldNotSet => "required field is not set",
+        .RequiredLLMResponseFieldNotSet => "required llm response field is not set",
+        .AlreadyExists => "already exists",
+        .JobFailed => "job failed",
+        .UnexpectedNumberOfResults => "unexpected number of results",
+        .NotFound => "not found",
+        .FetchFailed => "fetch failed",
+        .ParseFailed => "parse failed",
+        .ReadFailed => "read failed",
+        .WriteFailed => "write failed",
+        .OpenFailed => "open failed",
+        .CloseFailed => "close failed",
+        .ExecFailed => "exec failed",
+        .PublishFailed => "publish failed",
+        .SubscribeFailed => "subscribe failed",
+        .DownloadFailed => "download failed",
+        .UploadFailed => "upload failed",
+        .UpsertFailed => "upsert failed",
+        .DeleteFailed => "delete failed",
+        .ConnectFailed => "connect failed",
+        .BrowseFailed => "browse failed",
+        .SeedFailed => "seed failed",
+        .MigrationFailed => "migration failed",
+        .UnmarshalFailed => "unmarshal failed",
+        .MarshalFailed => "marshal failed",
+        .NotImplemented => "not implemented",
+        .Unsupported => "unsupported",
+        .Unavailable => "unavailable",
+        .Failed => "failed",
+        .Timeout => "timeout",
+        .Terminated => "terminated",
+        .Killed => "killed",
+        .Closing => "closing",
+        .Closed => "closed",
+        .ShuttingDown => "shutting down",
+        .Cancelled => "cancelled",
+        .NotReady => "not ready",
+        .InvalidState => "invalid state",
+        .Expired => "expired",
+        .LockHeld => "lock held",
+        .Conflict => "conflict",
+        .Exhausted => "exhausted",
+        .NotAuthenticated => "not authenticated",
+        .PermissionDenied => "permission denied",
+        .RateLimited => "rate limited",
+    }
+}

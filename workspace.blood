@@ -1,0 +1,5 @@
+Workspace {
+    toolchain: "0.0.28"
+    grants: [Grant { via: ["sql.sqlite", "bsqlite"], source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }]
+    members: ["ctxerrors", "examples/database"]
+}
